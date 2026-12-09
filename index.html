@@ -144,7 +144,7 @@ function want(){
   const st=at(sh,sm);
   if(st>n+3e4&&st<=lim){
    const body=L.length?L.map(x=>'• '+x.t+' — '+x.k).join('\n'):'אין משימות מתוזמנות להיום.';
-   W['s'+st+'x'+hs(body)]={t:'סיכום בוקר — המשימות של היום',m:body,w:st,l:'סיכום בוקר '+H[day.getDay()]};
+   W['s'+st+'x'+hs(body)]={t:'סיכום בוקר — המשימות של היום',m:body,w:st,l:'סיכום בוקר '+H[day.getDay()],c:1};
   }
   L.forEach(x=>{
    const [h,m]=x.t.split(':').map(Number),mn=x.m!=null?x.m:C.min,al=at(h,m)-mn*6e4;
@@ -154,12 +154,16 @@ function want(){
  return W;
 }
 
-$('sync').onclick=async()=>{
- if(!C.topic){log('קודם הגדר שם נושא בהגדרות.');return}
+let busy=false;
+async function doSync(auto){
+ if(!C.topic){if(!auto)log('קודם הגדר שם נושא בהגדרות.');return}
+ if(busy)return;busy=true;
  const b=$('sync');b.disabled=true;$('log').textContent='';
  const now=Date.now();let st=ld('state',{});
  Object.keys(st).forEach(k=>{if(st[k].w<=now)delete st[k]});
  const W=want();let a=0,c=0,f=0;
+ const uw=Math.round((now+216e6)/36e5)*36e5;
+ W['u'+uw]={t:'עדכון האפליקציה',m:'פתח את האפליקציה כדי לעדכן את התזכורות לימים הקרובים.',w:uw,l:'תזכורת לעדכון',c:1};
  for(const id of Object.keys(st)){
   if(W[id])continue;
   const lb=st[id].l;
@@ -169,14 +173,17 @@ $('sync').onclick=async()=>{
  for(const id of Object.keys(W)){
   if(st[id])continue;
   const x=W[id];
-  if(await call('POST',id,'title='+encodeURIComponent(x.t)+'&delay='+Math.floor(x.w/1000),x.m)){st[id]={w:x.w,l:x.l};a++;log('נקבע: '+x.l)}else f++;
+  if(await call('POST',id,'title='+encodeURIComponent(x.t)+'&delay='+Math.floor(x.w/1000)+(x.c?'&click='+encodeURIComponent(location.origin+location.pathname):''),x.m)){st[id]={w:x.w,l:x.l};a++;log('נקבע: '+x.l)}else f++;
   await sl(400);
  }
  sv('state',st);
  log('סיום. נוספו: '+a+' | בוטלו: '+c+' | נכשלו: '+f);
- b.disabled=false;
-};
+ b.disabled=false;busy=false;
+ if(!f)sv('last',Date.now());
+}
+$('sync').onclick=()=>doSync(false);
 render();
+if(C.topic&&Date.now()-ld('last',0)>216e5)doSync(true);
 </script>
 </body>
 </html>
