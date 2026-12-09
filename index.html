@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>הלוז שלי</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d7a5f">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--bg:#f4f6f5;--card:#fff;--tx:#1b2622;--mu:#64726c;--ac:#1d7a5f;--bd:#d6dfdb;--er:#b42318}
 @media(prefers-color-scheme:dark){:root{--bg:#121816;--card:#1b2420;--tx:#edf2ef;--mu:#9baba3;--ac:#4cc29a;--bd:#2f3d37;--er:#ff8a80}}
@@ -184,6 +188,7 @@ async function doSync(auto){
 $('sync').onclick=()=>doSync(false);
 render();
 if(C.topic&&Date.now()-ld('last',0)>216e5)doSync(true);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
