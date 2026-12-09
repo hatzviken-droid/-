@@ -33,6 +33,7 @@ pre{white-space:pre-wrap;font:14px/1.5 system-ui,sans-serif;color:var(--mu);marg
 <div class="card">
  <div class="row"><select id="day" aria-label="יום"></select><input id="time" type="time" value="09:00" aria-label="שעה"></div>
  <input id="task" placeholder="מה המשימה?" aria-label="משימה" style="margin-bottom:8px">
+ <input id="mb" type="number" min="0" max="720" inputmode="numeric" placeholder="דקות לפני התזכורת (ריק = ברירת מחדל)" aria-label="דקות לפני התזכורת" style="margin-bottom:8px">
  <button id="add">הוסף משימה</button>
 </div>
 <button id="sync">שלח תזכורות לשעון</button>
@@ -48,7 +49,7 @@ pre{white-space:pre-wrap;font:14px/1.5 system-ui,sans-serif;color:var(--mu);marg
 <details class="card"><summary>הגדרות</summary>
  <p>שם הנושא של ntfy (נשמר רק בטלפון הזה):</p>
  <input id="topic" dir="ltr" autocapitalize="off" autocomplete="off">
- <p>כמה דקות לפני האירוע לשלוח תזכורת:</p>
+ <p>ברירת מחדל: כמה דקות לפני האירוע לשלוח תזכורת (אפשר לשנות למשימה בודדת בעת ההוספה):</p>
  <input id="min" type="number" min="0" max="120">
  <p>שעת סיכום הבוקר:</p>
  <input id="sum" type="time">
@@ -75,7 +76,7 @@ function render(){
   const h=document.createElement('b');h.textContent=dn(d);w.appendChild(h);
   L.forEach(x=>{
    const r=document.createElement('div');r.className='it';
-   const s=document.createElement('span');s.textContent=x.t+'  '+x.k;
+   const s=document.createElement('span');s.textContent=x.t+'  '+x.k+(x.m!=null?'  ('+(x.m?x.m+' דק׳ לפני':'בזמן האירוע')+')':'');
    const b=document.createElement('button');b.className='d';b.textContent='מחק';
    b.onclick=()=>{S=S.filter(y=>y!==x);sv('sched',S);render()};
    r.append(s,b);w.appendChild(r);
@@ -87,7 +88,9 @@ function render(){
 $('add').onclick=()=>{
  const k=$('task').value.trim(),t=$('time').value;
  if(!k||!t){log('כתוב משימה ובחר שעה.');return}
- S.push({d:$('day').value,t,k});sv('sched',S);$('task').value='';render();
+ const mv=$('mb').value.trim(),it={d:$('day').value,t,k};
+ if(mv!=='')it.m=Math.max(0,Math.min(720,Math.floor(+mv)||0));
+ S.push(it);sv('sched',S);$('task').value='';$('mb').value='';render();
 };
 
 function parse(txt){
@@ -95,8 +98,8 @@ function parse(txt){
  txt.split('\n').forEach(l=>{
   l=l.trim();if(!l||l[0]=='#')return;
   const p=l.split(',');if(p.length<3)return;
-  const d=p[0].trim().toLowerCase(),t=p[1].trim(),k=p.slice(2).join(',').trim();
-  if((d=='daily'||D.includes(d))&&/^\d\d:\d\d$/.test(t)&&k)o.push({d,t,k});
+  const d=p[0].trim().toLowerCase(),q=p[1].trim().match(/^(\d\d:\d\d)(?:\/(\d+))?$/),k=p.slice(2).join(',').trim();
+  if((d=='daily'||D.includes(d))&&q&&k){const it={d,t:q[1],k};if(q[2]!==undefined)it.m=Math.min(720,+q[2]);o.push(it)}
  });
  return o;
 }
@@ -108,7 +111,7 @@ $('impAll').onclick=()=>{
  S=o;sv('sched',S);$('imp').value='';render();log('הלוז הוחלף.');
 };
 $('exp').onclick=()=>{
- const t=S.map(x=>x.d+','+x.t+','+x.k).join('\n');
+ const t=S.map(x=>x.d+','+x.t+(x.m!=null?'/'+x.m:'')+','+x.k).join('\n');
  navigator.clipboard.writeText(t).then(()=>log('הלוז הועתק.'),()=>log('ההעתקה נכשלה.'));
 };
 
@@ -144,8 +147,8 @@ function want(){
    W['s'+st+'x'+hs(body)]={t:'סיכום בוקר — המשימות של היום',m:body,w:st,l:'סיכום בוקר '+H[day.getDay()]};
   }
   L.forEach(x=>{
-   const [h,m]=x.t.split(':').map(Number),al=at(h,m)-C.min*6e4;
-   if(al>n+3e4&&al<=lim)W['r'+al+'x'+hs(x.k)]={t:'תזכורת',m:x.k+' (בעוד '+C.min+' דקות, ב-'+x.t+')',w:al,l:H[day.getDay()]+' '+x.t+' '+x.k};
+   const [h,m]=x.t.split(':').map(Number),mn=x.m!=null?x.m:C.min,al=at(h,m)-mn*6e4;
+   if(al>n+3e4&&al<=lim)W['r'+al+'x'+hs(x.k)]={t:'תזכורת',m:x.k+(mn?' (בעוד '+mn+' דקות, ב-'+x.t+')':' (עכשיו, '+x.t+')'),w:al,l:H[day.getDay()]+' '+x.t+' '+x.k};
   });
  }
  return W;
