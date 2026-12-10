@@ -78,7 +78,8 @@ const sl=ms=>new Promise(r=>setTimeout(r,ms));
 const hs=s=>{let h=5381;for(const c of s)h=(h*33^c.codePointAt(0))>>>0;return h.toString(36)};
 ['daily',...D].forEach(d=>{const o=document.createElement('option');o.value=d;o.textContent=dn(d);$('day').appendChild(o)});
 
-let ed=null;
+let ed=null,tm=null;
+function autoSync(){clearTimeout(tm);tm=setTimeout(()=>doSync(false),1500)}
 function edit(x){
  ed=x;$('day').value=x.d;$('time').value=x.t;$('task').value=x.k;
  $('mb').value=x.m!=null?x.m:'';
@@ -101,7 +102,10 @@ function render(){
    const e=document.createElement('button');e.className='d';e.textContent='ערוך';
    e.onclick=()=>edit(x);
    const b=document.createElement('button');b.className='d';b.textContent='מחק';
-   b.onclick=()=>{if(ed===x)stopEdit();S=S.filter(y=>y!==x);sv('sched',S);render()};
+   b.onclick=()=>{
+    if(!confirm('למחוק את "'+x.k+'" ('+dn(x.d)+', '+x.t+')?'))return;
+    if(ed===x)stopEdit();S=S.filter(y=>y!==x);sv('sched',S);render();autoSync();
+   };
    r.append(s,e,b);w.appendChild(r);
   });
  });
@@ -115,7 +119,7 @@ $('add').onclick=()=>{
  if(mv!=='')it.m=Math.max(0,Math.min(720,Math.floor(+mv)||0));
  if(ed){const i=S.indexOf(ed);if(i>=0)S[i]=it;else S.push(it)}else S.push(it);
  sv('sched',S);stopEdit();render();
- if(ed===null&&$('cx').style.display==='none')log('נשמר. לחץ "שלח תזכורות לשעון" כדי לעדכן את ההתראות.');
+ autoSync();
 };
 
 $('cx').onclick=stopEdit;
@@ -129,12 +133,12 @@ function parse(txt){
  });
  return o;
 }
-$('impAdd').onclick=()=>{const o=parse($('imp').value);S=S.concat(o);sv('sched',S);$('imp').value='';render();log('נוספו '+o.length+' משימות.')};
+$('impAdd').onclick=()=>{const o=parse($('imp').value);S=S.concat(o);sv('sched',S);$('imp').value='';render();log('נוספו '+o.length+' משימות.');if(o.length)autoSync()};
 $('impAll').onclick=()=>{
  const o=parse($('imp').value);
  if(!o.length){log('לא נמצאו שורות תקינות.');return}
  if(!confirm('להחליף את כל הלוז ב-'+o.length+' משימות?'))return;
- S=o;sv('sched',S);$('imp').value='';render();log('הלוז הוחלף.');
+ S=o;sv('sched',S);$('imp').value='';render();log('הלוז הוחלף.');autoSync();
 };
 $('exp').onclick=()=>{
  const t=S.map(x=>x.d+','+x.t+(x.m!=null?'/'+x.m:'')+','+x.k).join('\n');
@@ -206,10 +210,10 @@ function want(){
  return W;
 }
 
-let busy=false;
+let busy=false,again=false;
 async function doSync(auto){
- if(!C.topic){if(!auto)log('קודם הגדר שם נושא בהגדרות.');return}
- if(busy)return;busy=true;
+ if(!C.topic){if(!auto)log('הלוז נשמר, אבל לא נשלח לשעון: הגדר שם נושא בהגדרות.');return}
+ if(busy){again=true;return}busy=true;
  const b=$('sync');b.disabled=true;$('log').textContent='';
  const now=Date.now();let st=ld('state',{});
  Object.keys(st).forEach(k=>{if(st[k].w<=now)delete st[k]});
@@ -232,6 +236,7 @@ async function doSync(auto){
  log('סיום. נוספו: '+a+' | בוטלו: '+c+' | נכשלו: '+f);
  b.disabled=false;busy=false;
  if(!f)sv('last',Date.now());
+ if(again){again=false;doSync(false)}
 }
 $('sync').onclick=()=>doSync(false);
 render();
