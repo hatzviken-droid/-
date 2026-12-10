@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>הלוז שלי</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1d7a5f">
+<meta name="theme-color" content="#25365a">
 <link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-maskable-512.png">
 <style>
 :root{--bg:#f4f6f5;--card:#fff;--tx:#1b2622;--mu:#64726c;--ac:#1d7a5f;--bd:#d6dfdb;--er:#b42318}
 @media(prefers-color-scheme:dark){:root{--bg:#121816;--card:#1b2420;--tx:#edf2ef;--mu:#9baba3;--ac:#4cc29a;--bd:#2f3d37;--er:#ff8a80}}
@@ -45,7 +45,10 @@ pre{white-space:pre-wrap;font:14px/1.5 system-ui,sans-serif;color:var(--mu);marg
 <h2>השבוע</h2>
 <div class="card" id="week"></div>
 <details class="card"><summary>ייבוא ויצוא</summary>
- <p>שלח לקלוד תמונה של הלוז, והדבק כאן את הטקסט שיחזור (שורות בפורמט: יום,שעה,משימה).</p>
+ <p>צלם או בחר תמונה של הלוז (נדרש מפתח API בהגדרות):</p>
+ <input id="img" type="file" accept="image/*" style="margin-bottom:8px">
+ <button id="ocr" class="s" style="margin-bottom:12px">קרא את התמונה</button>
+ <p>הטקסט שנקרא יופיע כאן כדי שתוכל לבדוק ולתקן. אפשר גם להדביק ידנית שורות בפורמט: יום,שעה,משימה.</p>
  <textarea id="imp" rows="6" dir="auto" placeholder="sun,12:00,פגישה"></textarea>
  <div class="row" style="margin-top:8px"><button id="impAdd" class="s">הוסף ללוז</button><button id="impAll" class="s">החלף הכול</button></div>
  <button id="exp" class="s">העתק את הלוז כטקסט</button>
@@ -57,6 +60,8 @@ pre{white-space:pre-wrap;font:14px/1.5 system-ui,sans-serif;color:var(--mu);marg
  <input id="min" type="number" min="0" max="120">
  <p>שעת סיכום הבוקר:</p>
  <input id="sum" type="time">
+ <p>מפתח API של Anthropic לקריאת תמונות (נשמר רק בטלפון הזה, ואף פעם לא בקוד):</p>
+ <input id="key" type="password" dir="ltr" autocomplete="off" autocapitalize="off">
  <button id="save" style="margin-top:10px">שמור הגדרות</button>
 </details>
 </main>
@@ -119,12 +124,38 @@ $('exp').onclick=()=>{
  navigator.clipboard.writeText(t).then(()=>log('הלוז הועתק.'),()=>log('ההעתקה נכשלה.'));
 };
 
-$('topic').value=C.topic;$('min').value=C.min;$('sum').value=C.sum;
+$('topic').value=C.topic;$('min').value=C.min;$('sum').value=C.sum;$('key').value=C.key||'';
 $('save').onclick=()=>{
- C={topic:$('topic').value.trim(),min:Math.max(0,+$('min').value||0),sum:$('sum').value||'09:00'};
+ C={topic:$('topic').value.trim(),min:Math.max(0,+$('min').value||0),sum:$('sum').value||'09:00',key:$('key').value.trim()};
  sv('cfg',C);log('ההגדרות נשמרו.');
 };
 
+const PR='Read this weekly schedule image (Hebrew). Output ONLY lines in the format: day,HH:MM,task. The day must be one of sun,mon,tue,wed,thu,fri,sat (ראשון=sun, שני=mon, שלישי=tue, רביעי=wed, חמישי=thu, שישי=fri, שבת=sat). Use 24-hour time with a leading zero. Copy the task text exactly as written, one line per item. Skip items that have no clear time and add a line starting with # that explains each skipped item. Do not add any other text.';
+function shrink(f){return new Promise((res,rej)=>{
+ const u=URL.createObjectURL(f),i=new Image();
+ i.onload=()=>{const r=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');
+  c.width=Math.round(i.width*r);c.height=Math.round(i.height*r);
+  c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);
+  res(c.toDataURL('image/jpeg',.85).split(',')[1])};
+ i.onerror=()=>rej(new Error('לא הצלחתי לפתוח את התמונה'));i.src=u})}
+$('ocr').onclick=async()=>{
+ const f=$('img').files[0];
+ if(!f){log('בחר קודם תמונה.');return}
+ if(!C.key){log('הכנס מפתח API בהגדרות ושמור.');return}
+ const b=$('ocr');b.disabled=true;log('קורא את התמונה...');
+ try{
+  const data=await shrink(f);
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
+   headers:{'content-type':'application/json','x-api-key':C.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+   body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:2000,messages:[{role:'user',content:[
+    {type:'image',source:{type:'base64',media_type:'image/jpeg',data}},{type:'text',text:PR}]}]})});
+  const j=await r.json();
+  if(!r.ok)log('שגיאה: '+((j.error&&j.error.message)||r.status));
+  else{$('imp').value=j.content.filter(x=>x.type=='text').map(x=>x.text).join('\n').replace(/```\w*/g,'').trim();
+   log('הלוז נקרא. בדוק את הטקסט ואז לחץ "הוסף ללוז" או "החלף הכול".')}
+ }catch(e){log('שגיאה: '+e.message)}
+ b.disabled=false;
+};
 async function call(m,id,q,body){
  const u='https://ntfy.sh/'+encodeURIComponent(C.topic)+'/'+id+(q?'?'+q:'');
  for(let i=0;i<3;i++){
